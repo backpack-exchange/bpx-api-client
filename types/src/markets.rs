@@ -414,12 +414,12 @@ pub struct KlineUpdate {
     #[serde(rename = "s")]
     pub symbol: String,
 
-    /// K-Line start time in seconds
-    #[serde(rename = "t")]
+    /// K-line start time as a Unix timestamp in milliseconds.
+    #[serde(rename = "t", deserialize_with = "deserialize_kline_timestamp")]
     pub start_time: i64,
 
-    /// K-Line end time in seconds
-    #[serde(rename = "T")]
+    /// K-line end time as a Unix timestamp in milliseconds.
+    #[serde(rename = "T", deserialize_with = "deserialize_kline_timestamp")]
     pub end_time: i64,
 
     /// Open price
@@ -449,6 +449,23 @@ pub struct KlineUpdate {
     /// Is this k-line closed?
     #[serde(rename = "X")]
     pub is_closed: bool,
+}
+
+fn deserialize_kline_timestamp<'de, D>(deserializer: D) -> Result<i64, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum KlineTimestamp {
+        UnixMilliseconds(i64),
+        Iso8601(chrono::NaiveDateTime),
+    }
+
+    Ok(match KlineTimestamp::deserialize(deserializer)? {
+        KlineTimestamp::UnixMilliseconds(timestamp) => timestamp,
+        KlineTimestamp::Iso8601(datetime) => datetime.and_utc().timestamp_millis(),
+    })
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -722,7 +739,19 @@ mod test {
         let kline_update: KlineUpdate = serde_json::from_str(data).unwrap();
         assert_eq!(kline_update.symbol, "SOL_USD".to_string());
         assert_eq!(kline_update.start_time, 123400000);
+        assert_eq!(kline_update.end_time, 123460000);
         assert_eq!(kline_update.open_price, Some(dec!(18.75)));
+    }
+
+    #[test]
+    fn test_kline_update_parse_iso8601_timestamps() {
+        let data = r#"{"E":1796101200007944,"e":"kline","s":"BTC_USDC","t":"2026-12-01T04:59:00","T":"2026-12-01T05:00:00","X":true,"c":"60491.5","h":"60502.9","l":"60491.4","n":4,"o":"60502.9","v":"0.03722"}"#;
+
+        let kline_update: KlineUpdate = serde_json::from_str(data).unwrap();
+        assert_eq!(kline_update.start_time, 1_796_101_140_000);
+        assert_eq!(kline_update.end_time, 1_796_101_200_000);
+        assert_eq!(kline_update.event_time, 1_796_101_200_007_944);
+        assert!(kline_update.is_closed);
     }
 
     #[test]
