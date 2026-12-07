@@ -10,8 +10,12 @@ publish.workspace = true
 
 [dependencies]
 anyhow = { workspace = true }
-bpx-api-client = { path = "../client", version = "0.21.0", features = ["ws"] }
-bpx-api-types = { path = "../types", version = "0.21.0" }
+bpx-api-client = { path = "../client", version = "0.23.0", features = ["ws"] }
+# Repository-only activator for the compression feature: the workspace patch
+# supplies the forked tungstenite, and this dependency turns its `deflate`
+# feature on so the gated client code compiles in CI.
+tungstenite = { version = "0.27", default-features = false, features = ["deflate"] }
+bpx-api-types = { path = "../types", version = "0.23.0" }
 clap = { workspace = true, features = ["derive"] }
 dotenv = { workspace = true }
 rust_decimal = { workspace = true, features = ["serde"] }
@@ -21,6 +25,10 @@ tokio = { workspace = true }
 tokio-tungstenite = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
+
+[[bin]]
+name = "borrow_lend_markets"
+path = "src/bin/borrow_lend_markets.rs"
 
 [[bin]]
 name = "account"
@@ -49,3 +57,6 @@ path = "src/bin/vault.rs"
 [[bin]]
 name = "vault_operations"
 path = "src/bin/vault_operations.rs"
+
+[features]
+permessage-deflate = ["bpx-api-client/permessage-deflate"]

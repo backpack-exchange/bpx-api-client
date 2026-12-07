@@ -46,7 +46,7 @@ use routes::{
     futures::API_FUTURES_POSITION,
     history::API_FILLS_HISTORY,
     order::{API_ORDER, API_ORDERS},
-    rfq::{API_RFQ, API_RFQ_QUOTE},
+    rfq::{API_RFQ, API_RFQ_QUOTE, API_RFQS},
     user::API_USER_2FA,
     vault::{API_VAULT_MINT, API_VAULT_MINTS_HISTORY, API_VAULT_REDEEM, API_VAULT_REDEEMS_HISTORY},
 };
@@ -71,7 +71,7 @@ pub use bpx_api_types as types;
 /// Re-export of the custom `Error` type and `Result` alias for error handling.
 pub use error::{Error, Result};
 
-use crate::routes::rfq::{API_RFQ_ACCEPT, API_RFQ_CANCEL, API_RFQ_REFRESH};
+use crate::routes::rfq::{API_RFQ_ACCEPT, API_RFQ_CANCEL};
 
 const API_USER_AGENT: &str = "bpx-rust-client";
 const API_KEY_HEADER: &str = "X-API-Key";
@@ -186,12 +186,9 @@ impl BpxClient {
         res: Response,
     ) -> Result<T> {
         let body = res.text().await?;
-        serde_json::from_str(&body).map_err(|source| {
-            tracing::debug!(%source, body, "Failed to deserialize API response");
-            Error::Deserialize {
-                source,
-                body: body.into(),
-            }
+        serde_json::from_str(&body).map_err(|source| Error::Deserialize {
+            source,
+            body: body.into(),
         })
     }
 
@@ -271,11 +268,11 @@ impl BpxClient {
             API_ORDERS if method == Method::GET => "orderQueryAll",
             API_ORDERS if method == Method::POST => "orderExecute",
             API_ORDERS if method == Method::DELETE => "orderCancelAll",
+            API_RFQS if method == Method::GET => "rfqQuery",
             API_RFQ if method == Method::POST => "rfqSubmit",
             API_RFQ_QUOTE if method == Method::POST => "quoteSubmit",
             API_RFQ_ACCEPT if method == Method::POST => "quoteAccept",
             API_RFQ_CANCEL if method == Method::POST => "rfqCancel",
-            API_RFQ_REFRESH if method == Method::POST => "rfqRefresh",
             API_FUTURES_POSITION if method == Method::GET => "positionQuery",
             API_BORROW_LEND_POSITIONS if method == Method::GET => "borrowLendPositionQuery",
             API_COLLATERAL if method == Method::GET => "collateralQuery",

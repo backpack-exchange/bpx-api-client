@@ -18,20 +18,24 @@ on:
 
 jobs:
   release:
+    # The backpack-ci environment holds the CI app key. It gives the key only to this job on an accepted ref.
+    environment: backpack-ci
     runs-on: ubuntu-latest-64
     permissions:
       contents: write  # Required for pushing commits and tags
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
           persist-credentials: true
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: stable
 
       - name: Install cargo-release
         run: cargo install cargo-release
@@ -44,7 +48,7 @@ jobs:
 
       - name: Get GitHub App token (for bpx-api-client)
         id: app-token
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           app-id: ${{ secrets.BACKPACK_CI_APP_ID }}
           private-key: ${{ secrets.BACKPACK_CI_APP_PRIVATE_KEY }}
