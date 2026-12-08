@@ -186,7 +186,7 @@ pub enum Order {
 #[serde(rename_all = "camelCase")]
 pub struct OrderHistory {
     pub id: String,
-    pub created_at: String,
+    pub created_at: chrono::NaiveDateTime,
     pub executed_quantity: Decimal,
     pub executed_quote_quantity: Decimal,
     pub expiry_reason: Option<String>,
@@ -195,7 +195,7 @@ pub struct OrderHistory {
     pub price: Option<Decimal>,
     pub quantity: Option<Decimal>,
     pub quote_quantity: Option<Decimal>,
-    pub self_trade_prevention: Option<SelfTradePrevention>,
+    pub self_trade_prevention: SelfTradePrevention,
     pub status: OrderStatus,
     pub side: Side,
     pub stop_loss_trigger_price: Option<Decimal>,
@@ -205,7 +205,7 @@ pub struct OrderHistory {
     pub take_profit_trigger_price: Option<Decimal>,
     pub take_profit_limit_price: Option<Decimal>,
     pub take_profit_trigger_by: Option<TriggerBy>,
-    pub time_in_force: Option<TimeInForce>,
+    pub time_in_force: TimeInForce,
     pub trigger_by: Option<TriggerBy>,
     pub trigger_price: Option<Decimal>,
     pub trigger_quantity: Option<TriggerQuantity>,

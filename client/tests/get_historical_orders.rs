@@ -4,7 +4,10 @@ use bpx_api_client::{
     BpxClient,
     types::{
         history::SortDirection,
-        order::{OrderHistory, OrderHistoryParams, OrderStatus, OrderType, Side},
+        order::{
+            OrderHistory, OrderHistoryParams, OrderStatus, OrderType, SelfTradePrevention, Side,
+            TimeInForce,
+        },
     },
 };
 use rust_decimal_macros::dec;
@@ -77,7 +80,11 @@ async fn get_historical_orders_signs_and_deserializes_response() {
         orders,
         vec![OrderHistory {
             id: "123".to_string(),
-            created_at: "2026-10-06T01:02:03.456789".to_string(),
+            created_at: chrono::NaiveDateTime::parse_from_str(
+                "2026-10-06T01:02:03.456789",
+                "%Y-%m-%dT%H:%M:%S%.f",
+            )
+            .expect("valid timestamp"),
             executed_quantity: dec!(1.5),
             executed_quote_quantity: dec!(150),
             expiry_reason: None,
@@ -86,9 +93,7 @@ async fn get_historical_orders_signs_and_deserializes_response() {
             price: Some(dec!(100)),
             quantity: Some(dec!(2)),
             quote_quantity: None,
-            self_trade_prevention: Some(
-                bpx_api_client::types::order::SelfTradePrevention::RejectTaker
-            ),
+            self_trade_prevention: SelfTradePrevention::RejectTaker,
             status: OrderStatus::PartiallyFilled,
             side: Side::Bid,
             stop_loss_trigger_price: None,
@@ -98,7 +103,7 @@ async fn get_historical_orders_signs_and_deserializes_response() {
             take_profit_trigger_price: None,
             take_profit_limit_price: None,
             take_profit_trigger_by: None,
-            time_in_force: Some(bpx_api_client::types::order::TimeInForce::GTC),
+            time_in_force: TimeInForce::GTC,
             trigger_by: None,
             trigger_price: None,
             trigger_quantity: None,
