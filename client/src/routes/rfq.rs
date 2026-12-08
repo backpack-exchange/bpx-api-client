@@ -35,14 +35,14 @@ impl BpxClient {
             url.set_query(Some(&query_string));
         }
         let res = self.get(url).await?;
-        res.json().await.map_err(Into::into)
+        Self::deserialize_json(res).await
     }
 
     /// Submits an RFQ. `order_expiry_time` makes it a resting RFQ.
     pub async fn submit_rfq(&self, payload: RequestForQuotePayload) -> Result<RequestForQuote> {
         let endpoint = self.base_url.join(API_RFQ)?;
         let res = self.post(endpoint, payload).await?;
-        res.json().await.map_err(Into::into)
+        Self::deserialize_json(res).await
     }
 
     /// Cancels an RFQ. A bound resting RFQ is only marked (`cancel_requested_at`)
@@ -53,19 +53,19 @@ impl BpxClient {
     ) -> Result<RequestForQuote> {
         let endpoint = self.base_url.join(API_RFQ_CANCEL)?;
         let res = self.post(endpoint, payload).await?;
-        res.json().await.map_err(Into::into)
+        Self::deserialize_json(res).await
     }
 
     pub async fn accept_quote(&self, payload: QuoteAcceptPayload) -> Result<RequestForQuote> {
         let endpoint = self.base_url.join(API_RFQ_ACCEPT)?;
         let res = self.post(endpoint, payload).await?;
-        res.json().await.map_err(Into::into)
+        Self::deserialize_json(res).await
     }
 
     pub async fn submit_quote(&self, payload: QuotePayload) -> Result<Quote> {
         let endpoint = self.base_url.join(API_RFQ_QUOTE)?;
         let res = self.post(endpoint, payload).await?;
-        res.json().await.map_err(Into::into)
+        Self::deserialize_json(res).await
     }
 
     #[cfg(feature = "ws")]

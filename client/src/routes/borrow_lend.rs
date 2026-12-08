@@ -17,7 +17,7 @@ impl BpxClient {
     pub async fn get_borrow_lend_markets(&self) -> Result<Vec<BorrowLendMarket>> {
         let url = self.base_url.join(API_BORROW_LEND_MARKETS)?;
         let res = self.get(url).await?;
-        res.json().await.map_err(Into::into)
+        Self::deserialize_json(res).await
     }
 
     /// Retrieves historical snapshots of borrow/lend markets.
@@ -30,7 +30,7 @@ impl BpxClient {
         let mut url = self.base_url.join(API_BORROW_LEND_MARKETS_HISTORY)?;
         url.set_query(Some(&query_string));
         let res = self.get(url).await?;
-        res.json().await.map_err(Into::into)
+        Self::deserialize_json(res).await
     }
 
     /// Retrieves borrow/lend and staking APY rates.
@@ -44,13 +44,13 @@ impl BpxClient {
                 .append_pair("tierId", &tier_id.to_string());
         }
         let res = self.get(url).await?;
-        res.json().await.map_err(Into::into)
+        Self::deserialize_json(res).await
     }
 
     /// Retrieves all the open borrow lending positions for the account.
     pub async fn get_borrow_lend_positions(&self) -> Result<Vec<BorrowLendPosition>> {
         let url = self.base_url.join(API_BORROW_LEND_POSITIONS)?;
         let res = self.get(url).await?;
-        res.json().await.map_err(Into::into)
+        Self::deserialize_json(res).await
     }
 }
