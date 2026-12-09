@@ -317,9 +317,10 @@ impl BpxClient {
 
         let signing_key = self.signing_key.as_ref().ok_or(Error::NotAuthenticated)?;
 
-        let query_params = url
-            .query_pairs()
-            .collect::<BTreeMap<Cow<'_, str>, Cow<'_, str>>>();
+        let mut query_params: BTreeMap<Cow<'_, str>, Vec<Cow<'_, str>>> = BTreeMap::new();
+        for (k, v) in url.query_pairs() {
+            query_params.entry(k).or_default().push(v);
+        }
 
         let mut signee = if let Some(payload) = payload {
             let value = serde_json::to_value(payload)?;
@@ -357,7 +358,7 @@ impl BpxClient {
 fn build_signee_query_and_payload(
     instruction: &str,
     payload: serde_json::Value,
-    query_params: &BTreeMap<Cow<'_, str>, Cow<'_, str>>,
+    query_params: &BTreeMap<Cow<'_, str>, Vec<Cow<'_, str>>>,
 ) -> Result<String> {
     match payload {
         Value::Object(map) => {
@@ -385,11 +386,13 @@ fn build_signee_query_and_payload(
 
 fn build_signee_query(
     instruction: &str,
-    query_params: &BTreeMap<Cow<'_, str>, Cow<'_, str>>,
+    query_params: &BTreeMap<Cow<'_, str>, Vec<Cow<'_, str>>>,
 ) -> String {
     let mut signee = format!("instruction={instruction}");
-    for (k, v) in query_params {
-        signee.push_str(&format!("&{k}={v}"));
+    for (k, values) in query_params {
+        for v in values {
+            signee.push_str(&format!("&{k}={v}"));
+        }
     }
     signee
 }

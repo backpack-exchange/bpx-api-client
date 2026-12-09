@@ -187,8 +187,8 @@ pub enum Order {
 pub struct OrderHistory {
     pub id: String,
     pub created_at: chrono::NaiveDateTime,
-    pub executed_quantity: Decimal,
-    pub executed_quote_quantity: Decimal,
+    pub executed_quantity: Option<Decimal>,
+    pub executed_quote_quantity: Option<Decimal>,
     pub expiry_reason: Option<String>,
     pub order_type: OrderType,
     pub post_only: Option<bool>,
@@ -235,9 +235,12 @@ pub struct OrderHistoryParams {
     /// Offset for pagination. Default 0.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub offset: Option<u64>,
-    /// Filter by market type.
+    /// Filter by market types (e.g. `SPOT`, `PERP`).
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub market_type: Vec<String>,
+    /// Filter by asset class (e.g. `CRYPTO`, `STOCK`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub market_type: Option<String>,
+    pub asset_class: Option<String>,
     /// Sort direction.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sort_direction: Option<SortDirection>,
@@ -270,7 +273,22 @@ impl OrderHistoryParams {
     }
 
     pub fn with_market_type<S: Into<String>>(mut self, market_type: S) -> Self {
-        self.market_type = Some(market_type.into());
+        self.market_type.push(market_type.into());
+        self
+    }
+
+    pub fn with_market_types<I, S>(mut self, market_types: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.market_type
+            .extend(market_types.into_iter().map(Into::into));
+        self
+    }
+
+    pub fn with_asset_class<S: Into<String>>(mut self, asset_class: S) -> Self {
+        self.asset_class = Some(asset_class.into());
         self
     }
 
