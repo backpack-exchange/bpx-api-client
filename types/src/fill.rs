@@ -44,6 +44,7 @@ pub struct Fill {
 }
 
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FillsHistoryParams {
     /// Filter by symbol
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -55,16 +56,16 @@ pub struct FillsHistoryParams {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub to: Option<i64>,
     /// Filter by fill type
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(alias = "fill_type", skip_serializing_if = "Option::is_none")]
     pub fill_type: Option<FillType>,
     /// Filter by market type
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(alias = "market_type", skip_serializing_if = "Option::is_none")]
     pub market_type: Option<String>,
     /// Filter by order ID
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(alias = "order_id", skip_serializing_if = "Option::is_none")]
     pub order_id: Option<String>,
     /// Filter by strategy ID
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(alias = "strategy_id", skip_serializing_if = "Option::is_none")]
     pub strategy_id: Option<String>,
     /// Maximum number of results to return
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -73,7 +74,7 @@ pub struct FillsHistoryParams {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub offset: Option<u64>,
     /// Sort direction
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(alias = "sort_direction", skip_serializing_if = "Option::is_none")]
     pub sort_direction: Option<SortDirection>,
 }
 
@@ -162,8 +163,16 @@ mod tests {
                 ("to", "2000"),
                 ("limit", "1000"),
                 ("offset", "0"),
-                ("sort_direction", "Asc"),
+                ("sortDirection", "Asc"),
             ]
         );
+    }
+
+    #[test]
+    fn fills_history_params_accepts_snake_case_aliases() {
+        let params: FillsHistoryParams =
+            serde_json::from_str(r#"{"order_id":"123","sort_direction":"Desc"}"#).unwrap();
+        let query = serde_qs::to_string(&params).unwrap();
+        assert_eq!(query, "orderId=123&sortDirection=Desc");
     }
 }
