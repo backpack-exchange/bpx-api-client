@@ -22,8 +22,9 @@ use crate::{BpxClient, DEFAULT_WINDOW, Error, now_millis};
 impl BpxClient {
     /// Subscribes to a WebSocket stream and sends messages of type `T` through a transmitter channel.
     ///
-    /// Dropping the receiver cancels setup or an established subscription. A close
-    /// without a status, or with status 1000 (normal) or 1001 (going away), returns
+    /// Dropping the receiver cancels setup or an established subscription. After
+    /// checking credentials, cancellation takes priority over socket operations.
+    /// A close without a status, or with status 1000 (normal) or 1001 (going away), returns
     /// `Ok(())`; other close statuses return [`Error::WebSocketClosed`].
     /// Private subscriptions are signed after the handshake. Acknowledgements
     /// and other messages without data or an error are ignored. Messages that
@@ -70,90 +71,85 @@ impl BpxClient {
             None
         };
 
-        let ws_url = self.ws_url.as_str();
-        #[cfg(not(feature = "permessage-deflate"))]
-        let connect = connect_async(ws_url);
-        // Offer permessage-deflate on the handshake. The server selects the
-        // extension when it supports it and falls back to an uncompressed
-        // connection when it does not, so the offer is always safe.
-        #[cfg(feature = "permessage-deflate")]
-        let connect = {
-            let mut config = WebSocketConfig::default();
-            config.extensions.permessage_deflate = Some(DeflateConfig::default());
-            connect_async_with_config(ws_url, Some(config), false)
-        };
-        let (mut ws_stream, _) = tokio::select! {
-            _ = tx.closed() => return Ok(()),
-            result = connect => result?,
-        };
-        let mut subscribe_message = json!({"method": "SUBSCRIBE", "params": streams});
-        if let Some(signing_key) = signing_key {
-            let timestamp = now_millis();
-            let window = DEFAULT_WINDOW;
-            let message = format!("instruction=subscribe&timestamp={timestamp}&window={window}");
-            let verifying_key = Base64::encode_string(&signing_key.verifying_key().to_bytes());
-            let signature = Base64::encode_string(&signing_key.sign(message.as_bytes()).to_bytes());
-            subscribe_message["signature"] = json!([
-                verifying_key,
-                signature,
-                timestamp.to_string(),
-                window.to_string()
-            ]);
-        }
-        let message = Message::Text(Utf8Bytes::from(subscribe_message.to_string()));
         tokio::select! {
-            _ = tx.closed() => return Ok(()),
-            result = ws_stream.send(message) => result?,
-        }
+            biased;
+            _ = tx.closed() => Ok(()),
+            result = async {
+                let ws_url = self.ws_url.as_str();
+                #[cfg(not(feature = "permessage-deflate"))]
+                let connect = connect_async(ws_url);
+                // Offer permessage-deflate on the handshake. The server selects the
+                // extension when it supports it and falls back to an uncompressed
+                // connection when it does not, so the offer is always safe.
+                #[cfg(feature = "permessage-deflate")]
+                let connect = {
+                    let mut config = WebSocketConfig::default();
+                    config.extensions.permessage_deflate = Some(DeflateConfig::default());
+                    connect_async_with_config(ws_url, Some(config), false)
+                };
+                let (mut ws_stream, _) = connect.await?;
+                let mut subscribe_message = json!({"method": "SUBSCRIBE", "params": streams});
+                if let Some(signing_key) = signing_key {
+                    let timestamp = now_millis();
+                    let window = DEFAULT_WINDOW;
+                    let message = format!("instruction=subscribe&timestamp={timestamp}&window={window}");
+                    let verifying_key = Base64::encode_string(&signing_key.verifying_key().to_bytes());
+                    let signature = Base64::encode_string(&signing_key.sign(message.as_bytes()).to_bytes());
+                    subscribe_message["signature"] = json!([
+                        verifying_key,
+                        signature,
+                        timestamp.to_string(),
+                        window.to_string()
+                    ]);
+                }
+                let message = Message::Text(Utf8Bytes::from(subscribe_message.to_string()));
+                ws_stream.send(message).await?;
 
-        tracing::debug!("Subscription sent for {streams:#?}");
+                tracing::debug!("Subscription sent for {streams:#?}");
 
-        loop {
-            let message = tokio::select! {
-                _ = tx.closed() => return Ok(()),
-                message = ws_stream.next() => message,
-            };
-            let Some(message) = message else { break };
-            match message? {
-                Message::Text(text) => {
-                    let value = match serde_json::from_str::<Value>(&text) {
-                        Ok(value) => value,
-                        Err(err) => {
-                            tracing::error!("Could not parse ws message: {err}");
-                            continue;
-                        }
-                    };
-                    if let Some(error) = value.get("error").filter(|error| !error.is_null()) {
-                        return Err(Error::WebSocketApiError(Box::new(error.clone())));
-                    }
-                    if let Some(payload) = value.get("data") {
-                        match T::deserialize(payload) {
-                            Ok(data) => {
-                                if tx.send(data).await.is_err() {
-                                    break;
+                while let Some(message) = ws_stream.next().await {
+                    match message? {
+                        Message::Text(text) => {
+                            let value = match serde_json::from_str::<Value>(&text) {
+                                Ok(value) => value,
+                                Err(err) => {
+                                    tracing::error!("Could not parse ws message: {err}");
+                                    continue;
+                                }
+                            };
+                            if let Some(error) = value.get("error").filter(|error| !error.is_null()) {
+                                return Err(Error::WebSocketApiError(Box::new(error.clone())));
+                            }
+                            if let Some(payload) = value.get("data") {
+                                match T::deserialize(payload) {
+                                    Ok(data) => {
+                                        if tx.send(data).await.is_err() {
+                                            break;
+                                        }
+                                    }
+                                    Err(err) => {
+                                        tracing::error!("Could not deserialize ws payload: {err}");
+                                    }
                                 }
                             }
-                            Err(err) => {
-                                tracing::error!("Could not deserialize ws payload: {err}");
-                            }
                         }
+                        Message::Close(frame) => {
+                            if let Some(frame) = frame
+                                && !matches!(frame.code, CloseCode::Normal | CloseCode::Away)
+                            {
+                                return Err(Error::WebSocketClosed {
+                                    code: frame.code.into(),
+                                    reason: frame.reason.to_string().into(),
+                                });
+                            }
+                            break;
+                        }
+                        _ => {}
                     }
                 }
-                Message::Close(frame) => {
-                    if let Some(frame) = frame
-                        && !matches!(frame.code, CloseCode::Normal | CloseCode::Away)
-                    {
-                        return Err(Error::WebSocketClosed {
-                            code: frame.code.into(),
-                            reason: frame.reason.to_string().into(),
-                        });
-                    }
-                    break;
-                }
-                _ => {}
-            }
+                Ok(())
+            } => result,
         }
-        Ok(())
     }
 }
 

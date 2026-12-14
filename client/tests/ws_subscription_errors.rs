@@ -11,6 +11,58 @@ use wiremock::{Mock, MockServer, ResponseTemplate, matchers::any};
 const TEST_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[tokio::test]
+async fn closed_receiver_takes_priority_over_setup_errors() {
+    let client = BpxClient::builder()
+        .ws_url("http://127.0.0.1/")
+        .build()
+        .unwrap();
+
+    for multiple in [false, true] {
+        for _ in 0..64 {
+            let (tx, rx) = mpsc::channel::<Value>(1);
+            drop(rx);
+            let result = timeout(TEST_TIMEOUT, async {
+                if multiple {
+                    client
+                        .subscribe_multiple(&["bookTicker.SOL_USDC"], tx)
+                        .await
+                } else {
+                    client.subscribe("bookTicker.SOL_USDC", tx).await
+                }
+            })
+            .await
+            .expect("closed receiver should cancel setup immediately");
+            result.unwrap();
+        }
+    }
+}
+
+#[tokio::test]
+async fn closed_receiver_does_not_bypass_required_credentials() {
+    let client = BpxClient::builder()
+        .ws_url("http://127.0.0.1/")
+        .build()
+        .unwrap();
+
+    for multiple in [false, true] {
+        let (tx, rx) = mpsc::channel::<Value>(1);
+        drop(rx);
+        let result = timeout(TEST_TIMEOUT, async {
+            if multiple {
+                client
+                    .subscribe_multiple(&["bookTicker.SOL_USDC", "account.orderUpdate"], tx)
+                    .await
+            } else {
+                client.subscribe("account.orderUpdate", tx).await
+            }
+        })
+        .await
+        .expect("missing credentials should fail immediately");
+        assert!(matches!(result, Err(Error::NotAuthenticated)), "{result:?}");
+    }
+}
+
+#[tokio::test]
 async fn rejected_handshake_returns_the_http_error_for_both_subscription_methods() {
     let server = MockServer::start().await;
     Mock::given(any())
@@ -409,20 +461,36 @@ async fn private_signature_is_generated_after_a_delayed_handshake() {
 
 #[tokio::test]
 async fn dropping_receiver_stops_idle_and_backpressured_subscriptions() {
+    static SECOND_PAYLOAD_DESERIALIZED: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+    struct Event;
+
+    impl<'de> serde::Deserialize<'de> for Event {
+        fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            let value = u64::deserialize(deserializer)?;
+            if value == 2 {
+                SECOND_PAYLOAD_DESERIALIZED.notify_one();
+            }
+            Ok(Self)
+        }
+    }
+
     for messages in [0, 2] {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let client = BpxClient::builder()
             .ws_url(format!("ws://{}", listener.local_addr().unwrap()))
             .build()
             .unwrap();
-        let (tx, rx) = mpsc::channel::<Value>(1);
+        let (tx, rx) = mpsc::channel::<Event>(1);
         let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
         let peer = async {
             let mut ws = accept_subscription(&listener).await;
-            for _ in 0..messages {
-                ws.send(tungstenite::Message::text(r#"{"data":1}"#))
-                    .await
-                    .unwrap();
+            for value in 1..=messages {
+                ws.send(tungstenite::Message::text(
+                    json!({"data": value}).to_string(),
+                ))
+                .await
+                .unwrap();
             }
             ready_tx.send(()).unwrap();
             ws
@@ -430,10 +498,10 @@ async fn dropping_receiver_stops_idle_and_backpressured_subscriptions() {
         let consumer = async {
             ready_rx.await.unwrap();
             if messages > 0 {
-                // Ensure the channel is full before dropping its receiver.
-                while rx.is_empty() {
-                    tokio::task::yield_now().await;
-                }
+                // On this single-threaded runtime, the second send blocks before
+                // this task resumes; the first event still fills the channel.
+                SECOND_PAYLOAD_DESERIALIZED.notified().await;
+                assert_eq!(rx.len(), 1);
             }
             drop(rx);
         };
