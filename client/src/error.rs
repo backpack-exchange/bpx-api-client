@@ -84,6 +84,13 @@ impl From<url::ParseError> for Error {
     }
 }
 
+#[cfg(feature = "ws")]
+impl From<tokio_tungstenite::tungstenite::Error> for Error {
+    fn from(error: tokio_tungstenite::tungstenite::Error) -> Self {
+        Self::WebSocket(Box::new(error))
+    }
+}
+
 /// Maximum number of bytes of a response body included in error messages.
 const BODY_PREVIEW_LEN: usize = 2000;
 
@@ -115,12 +122,5 @@ mod tests {
     #[test]
     fn body_preview_passes_short_bodies_through() {
         assert_eq!(body_preview("{}"), "{}");
-    }
-}
-
-#[cfg(feature = "ws")]
-impl From<tokio_tungstenite::tungstenite::Error> for Error {
-    fn from(error: tokio_tungstenite::tungstenite::Error) -> Self {
-        Self::WebSocket(Box::new(error))
     }
 }
