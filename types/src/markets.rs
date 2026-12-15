@@ -414,33 +414,33 @@ pub struct KlineUpdate {
     #[serde(rename = "s")]
     pub symbol: String,
 
-    /// K-Line start time in seconds
-    #[serde(rename = "t")]
+    /// K-line start time as a Unix timestamp in milliseconds.
+    #[serde(rename = "t", deserialize_with = "deserialize_kline_timestamp")]
     pub start_time: i64,
 
-    /// K-Line end time in seconds
-    #[serde(rename = "T")]
+    /// K-line end time as a Unix timestamp in milliseconds.
+    #[serde(rename = "T", deserialize_with = "deserialize_kline_timestamp")]
     pub end_time: i64,
 
     /// Open price
     #[serde(rename = "o")]
-    pub open_price: Decimal,
+    pub open_price: Option<Decimal>,
 
     /// Close price
     #[serde(rename = "c")]
-    pub close_price: Decimal,
+    pub close_price: Option<Decimal>,
 
     /// High price
     #[serde(rename = "h")]
-    pub high_price: Decimal,
+    pub high_price: Option<Decimal>,
 
     /// Low price
     #[serde(rename = "l")]
-    pub low_price: Decimal,
+    pub low_price: Option<Decimal>,
 
     /// Base asset volume
     #[serde(rename = "v")]
-    pub volume: Decimal,
+    pub volume: Option<Decimal>,
 
     /// Number of trades
     #[serde(rename = "n")]
@@ -449,6 +449,23 @@ pub struct KlineUpdate {
     /// Is this k-line closed?
     #[serde(rename = "X")]
     pub is_closed: bool,
+}
+
+fn deserialize_kline_timestamp<'de, D>(deserializer: D) -> Result<i64, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum KlineTimestamp {
+        UnixMilliseconds(i64),
+        Iso8601(chrono::NaiveDateTime),
+    }
+
+    Ok(match KlineTimestamp::deserialize(deserializer)? {
+        KlineTimestamp::UnixMilliseconds(timestamp) => timestamp,
+        KlineTimestamp::Iso8601(datetime) => datetime.and_utc().timestamp_millis(),
+    })
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -722,7 +739,34 @@ mod test {
         let kline_update: KlineUpdate = serde_json::from_str(data).unwrap();
         assert_eq!(kline_update.symbol, "SOL_USD".to_string());
         assert_eq!(kline_update.start_time, 123400000);
-        assert_eq!(kline_update.open_price, dec!(18.75));
+        assert_eq!(kline_update.end_time, 123460000);
+        assert_eq!(kline_update.open_price, Some(dec!(18.75)));
+    }
+
+    #[test]
+    fn test_kline_update_parse_iso8601_timestamps() {
+        let data = r#"{"E":1796101200007944,"e":"kline","s":"BTC_USDC","t":"2026-12-01T04:59:00","T":"2026-12-01T05:00:00","X":true,"c":"60491.5","h":"60502.9","l":"60491.4","n":4,"o":"60502.9","v":"0.03722"}"#;
+
+        let kline_update: KlineUpdate = serde_json::from_str(data).unwrap();
+        assert_eq!(kline_update.start_time, 1_796_101_140_000);
+        assert_eq!(kline_update.end_time, 1_796_101_200_000);
+        assert_eq!(kline_update.event_time, 1_796_101_200_007_944);
+        assert!(kline_update.is_closed);
+    }
+
+    #[test]
+    fn test_gap_kline_update_parse() {
+        let data = r#"{"E":1791347760008661,"T":1791347760000,"X":true,"c":null,"e":"kline","h":null,"l":null,"n":0,"o":null,"s":"BTC_USDC_PERP","t":1791347700000,"v":null}"#;
+
+        let kline_update: KlineUpdate = serde_json::from_str(data).unwrap();
+        assert_eq!(kline_update.symbol, "BTC_USDC_PERP");
+        assert_eq!(kline_update.trades, 0);
+        assert!(kline_update.is_closed);
+        assert_eq!(kline_update.open_price, None);
+        assert_eq!(kline_update.close_price, None);
+        assert_eq!(kline_update.high_price, None);
+        assert_eq!(kline_update.low_price, None);
+        assert_eq!(kline_update.volume, None);
     }
 
     #[test]

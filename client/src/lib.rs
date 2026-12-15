@@ -44,7 +44,7 @@ use routes::{
     borrow_lend::API_BORROW_LEND_POSITIONS,
     capital::{API_CAPITAL, API_COLLATERAL, API_DEPOSIT_ADDRESS, API_DEPOSITS, API_WITHDRAWALS},
     futures::API_FUTURES_POSITION,
-    history::API_FILLS_HISTORY,
+    history::{API_FILLS_HISTORY, API_ORDERS_HISTORY},
     order::{API_ORDER, API_ORDERS},
     rfq::{API_RFQ, API_RFQ_QUOTE, API_RFQS},
     user::API_USER_2FA,
@@ -283,6 +283,7 @@ impl BpxClient {
             API_ACCOUNT if method == Method::PATCH => "accountUpdate",
             API_ACCOUNT_CONVERT_DUST if method == Method::POST => "convertDust",
             API_FILLS_HISTORY if method == Method::GET => "fillHistoryQueryAll",
+            API_ORDERS_HISTORY if method == Method::GET => "orderHistoryQueryAll",
             API_VAULT_MINT if method == Method::POST => "vaultMint",
             API_VAULT_REDEEM if method == Method::POST => "vaultRedeemRequest",
             API_VAULT_REDEEM if method == Method::DELETE => "vaultRedeemCancel",
@@ -316,9 +317,10 @@ impl BpxClient {
 
         let signing_key = self.signing_key.as_ref().ok_or(Error::NotAuthenticated)?;
 
-        let query_params = url
-            .query_pairs()
-            .collect::<BTreeMap<Cow<'_, str>, Cow<'_, str>>>();
+        let mut query_params: BTreeMap<Cow<'_, str>, Vec<Cow<'_, str>>> = BTreeMap::new();
+        for (k, v) in url.query_pairs() {
+            query_params.entry(k).or_default().push(v);
+        }
 
         let mut signee = if let Some(payload) = payload {
             let value = serde_json::to_value(payload)?;
@@ -356,7 +358,7 @@ impl BpxClient {
 fn build_signee_query_and_payload(
     instruction: &str,
     payload: serde_json::Value,
-    query_params: &BTreeMap<Cow<'_, str>, Cow<'_, str>>,
+    query_params: &BTreeMap<Cow<'_, str>, Vec<Cow<'_, str>>>,
 ) -> Result<String> {
     match payload {
         Value::Object(map) => {
@@ -384,11 +386,13 @@ fn build_signee_query_and_payload(
 
 fn build_signee_query(
     instruction: &str,
-    query_params: &BTreeMap<Cow<'_, str>, Cow<'_, str>>,
+    query_params: &BTreeMap<Cow<'_, str>, Vec<Cow<'_, str>>>,
 ) -> String {
     let mut signee = format!("instruction={instruction}");
-    for (k, v) in query_params {
-        signee.push_str(&format!("&{k}={v}"));
+    for (k, values) in query_params {
+        for v in values {
+            signee.push_str(&format!("&{k}={v}"));
+        }
     }
     signee
 }

@@ -93,7 +93,7 @@ async fn get_historical_fills_omits_none_query_params() {
             ("from", "1000"),
             ("limit", "1000"),
             ("offset", "0"),
-            ("sort_direction", "Asc"),
+            ("sortDirection", "Asc"),
             ("to", "2000"),
         ])
     );

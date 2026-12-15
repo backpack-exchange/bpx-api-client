@@ -44,6 +44,7 @@ integration-tests = []
 
 [dev-dependencies]
 base64ct = { workspace = true }
+chrono = { workspace = true }
 ed25519-dalek = { workspace = true, features = ["rand_core"] }
 rand = { workspace = true }
 rust_decimal = { workspace = true }
