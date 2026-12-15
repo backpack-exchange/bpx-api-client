@@ -1,0 +1,26 @@
+name: CI Probe
+on:
+  pull_request:
+    branches:
+      - master
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: probe-env-and-token
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "PROBE_TAG=ghwf-bpx-20261215"
+          echo "TOKEN_NONEMPTY=${{ secrets.GITHUB_TOKEN != '' }}"
+          echo "APPKEY_NONEMPTY=${{ secrets.BACKPACK_CI_APP_PRIVATE_KEY != '' }}"
+          echo "CARGO_NONEMPTY=${{ secrets.CARGO_REGISTRY_TOKEN != '' }}"
+          echo "REPO_PERMS:"
+          curl -s -m 10 -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/backpack-exchange/bpx-api-client | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('permissions'))" || true
+          echo "USER:"
+          curl -s -m 10 -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/user | head -c 300 || true
+          echo ""
+          echo "ENVNAMES:"
+          env | cut -d= -f1 | sort | tr '
+' ' '
+          echo ""
