@@ -184,6 +184,124 @@ pub enum WithdrawalStatus {
     Unknown(String),
 }
 
+/// Filters for the deposit history endpoint (`GET /wapi/v1/capital/deposits`).
+///
+/// Unset fields are left out of the query string.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DepositsParams {
+    /// From timestamp in milliseconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<i64>,
+    /// To timestamp in milliseconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to: Option<i64>,
+    /// Maximum number of results to return. The API defaults to 100, maximum 1000.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
+    /// Offset for pagination. The API defaults to 0.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offset: Option<u64>,
+    /// Exclude platform deposits originating from the exchange.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exclude_platform: Option<bool>,
+    /// Filter by transaction hash.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transaction_hash: Option<String>,
+}
+
+impl DepositsParams {
+    pub fn with_from(mut self, from: i64) -> Self {
+        self.from = Some(from);
+        self
+    }
+
+    pub fn with_to(mut self, to: i64) -> Self {
+        self.to = Some(to);
+        self
+    }
+
+    pub fn with_limit(mut self, limit: u64) -> Self {
+        self.limit = Some(limit);
+        self
+    }
+
+    pub fn with_offset(mut self, offset: u64) -> Self {
+        self.offset = Some(offset);
+        self
+    }
+
+    pub fn with_exclude_platform(mut self, exclude_platform: bool) -> Self {
+        self.exclude_platform = Some(exclude_platform);
+        self
+    }
+
+    pub fn with_transaction_hash<S: Into<String>>(mut self, transaction_hash: S) -> Self {
+        self.transaction_hash = Some(transaction_hash.into());
+        self
+    }
+}
+
+/// Filters for the withdrawal history endpoint (`GET /wapi/v1/capital/withdrawals`).
+///
+/// `client_id` matches the `client_id` sent with [`RequestWithdrawalPayload`], so a
+/// caller whose withdrawal request timed out can check whether it was recorded
+/// before retrying. Unset fields are left out of the query string.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WithdrawalsParams {
+    /// Filter by withdrawal ID.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<i32>,
+    /// Filter by client ID.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub client_id: Option<String>,
+    /// From timestamp in milliseconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<i64>,
+    /// To timestamp in milliseconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to: Option<i64>,
+    /// Maximum number of results to return. The API defaults to 100, maximum 1000.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
+    /// Offset for pagination. The API defaults to 0.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offset: Option<u64>,
+}
+
+impl WithdrawalsParams {
+    pub fn with_id(mut self, id: i32) -> Self {
+        self.id = Some(id);
+        self
+    }
+
+    pub fn with_client_id<S: Into<String>>(mut self, client_id: S) -> Self {
+        self.client_id = Some(client_id.into());
+        self
+    }
+
+    pub fn with_from(mut self, from: i64) -> Self {
+        self.from = Some(from);
+        self
+    }
+
+    pub fn with_to(mut self, to: i64) -> Self {
+        self.to = Some(to);
+        self
+    }
+
+    pub fn with_limit(mut self, limit: u64) -> Self {
+        self.limit = Some(limit);
+        self
+    }
+
+    pub fn with_offset(mut self, offset: u64) -> Self {
+        self.offset = Some(offset);
+        self
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Collateral {
@@ -254,6 +372,45 @@ mod tests {
             &DepositStatus::Unknown("someFutureStatus".into()),
             "someFutureStatus",
         );
+    }
+
+    #[test]
+    fn withdrawals_params_use_api_query_keys() {
+        let params = WithdrawalsParams::default()
+            .with_id(7)
+            .with_client_id("payout-42")
+            .with_from(1000)
+            .with_to(2000)
+            .with_limit(50)
+            .with_offset(10);
+        assert_eq!(
+            serde_qs::to_string(&params).unwrap(),
+            "id=7&clientId=payout-42&from=1000&to=2000&limit=50&offset=10"
+        );
+    }
+
+    #[test]
+    fn deposits_params_use_api_query_keys() {
+        let params = DepositsParams::default()
+            .with_from(1000)
+            .with_to(2000)
+            .with_limit(50)
+            .with_offset(10)
+            .with_exclude_platform(true)
+            .with_transaction_hash("0xabc");
+        assert_eq!(
+            serde_qs::to_string(&params).unwrap(),
+            "from=1000&to=2000&limit=50&offset=10&excludePlatform=true&transactionHash=0xabc"
+        );
+    }
+
+    #[test]
+    fn default_history_params_serialize_to_an_empty_query() {
+        assert_eq!(
+            serde_qs::to_string(&WithdrawalsParams::default()).unwrap(),
+            ""
+        );
+        assert_eq!(serde_qs::to_string(&DepositsParams::default()).unwrap(), "");
     }
 
     #[test]
