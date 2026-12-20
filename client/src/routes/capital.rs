@@ -1,9 +1,12 @@
-use crate::error::Result;
+use crate::error::{Error, Result};
 use std::collections::HashMap;
 
 use bpx_api_types::{
     Blockchain,
-    capital::{Balance, Collateral, Deposit, DepositAddress, RequestWithdrawalPayload, Withdrawal},
+    capital::{
+        Balance, Collateral, Deposit, DepositAddress, DepositsParams, RequestWithdrawalPayload,
+        Withdrawal, WithdrawalsParams,
+    },
 };
 
 use crate::BpxClient;
@@ -28,6 +31,9 @@ impl BpxClient {
     }
 
     /// Retrieves a list of deposits with optional pagination.
+    ///
+    /// Use [`BpxClient::get_deposits_with`] to filter by time, transaction hash
+    /// or platform origin.
     pub async fn get_deposits(
         &self,
         limit: Option<i64>,
@@ -47,6 +53,18 @@ impl BpxClient {
         Self::deserialize_json(res).await
     }
 
+    /// Retrieves deposits matching the given filters.
+    pub async fn get_deposits_with(&self, params: DepositsParams) -> Result<Vec<Deposit>> {
+        let mut url = self.base_url.join(API_DEPOSITS)?;
+        let query = serde_qs::to_string(&params)
+            .map_err(|e| Error::UrlParseError(e.to_string().into_boxed_str()))?;
+        if !query.is_empty() {
+            url.set_query(Some(&query));
+        }
+        let res = self.get(url).await?;
+        Self::deserialize_json(res).await
+    }
+
     /// Fetches the deposit address for a specified blockchain.
     pub async fn get_deposit_address(&self, blockchain: Blockchain) -> Result<DepositAddress> {
         let mut url = self.base_url.join(API_DEPOSIT_ADDRESS)?;
@@ -57,6 +75,9 @@ impl BpxClient {
     }
 
     /// Retrieves a list of withdrawals with optional pagination.
+    ///
+    /// Use [`BpxClient::get_withdrawals_with`] to look up a withdrawal by ID or
+    /// client ID, or to filter by time.
     pub async fn get_withdrawals(
         &self,
         limit: Option<i64>,
@@ -71,6 +92,22 @@ impl BpxClient {
             if let Some(offset) = offset {
                 query.append_pair("offset", &offset.to_string());
             }
+        }
+        let res = self.get(url).await?;
+        Self::deserialize_json(res).await
+    }
+
+    /// Retrieves withdrawals matching the given filters.
+    ///
+    /// Filtering by `client_id` finds a withdrawal submitted with the same
+    /// `client_id` in [`RequestWithdrawalPayload`], for example to check whether a
+    /// request that timed out was recorded before sending it again.
+    pub async fn get_withdrawals_with(&self, params: WithdrawalsParams) -> Result<Vec<Withdrawal>> {
+        let mut url = self.base_url.join(API_WITHDRAWALS)?;
+        let query = serde_qs::to_string(&params)
+            .map_err(|e| Error::UrlParseError(e.to_string().into_boxed_str()))?;
+        if !query.is_empty() {
+            url.set_query(Some(&query));
         }
         let res = self.get(url).await?;
         Self::deserialize_json(res).await
