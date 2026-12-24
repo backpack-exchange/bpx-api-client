@@ -96,8 +96,12 @@ pub struct QuoteAcceptPayload {
 #[serde(rename_all = "camelCase")]
 pub struct QuotePayload {
     pub rfq_id: String,
-    pub bid_price: Decimal,
-    pub ask_price: Decimal,
+    /// Omit to quote the ask only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bid_price: Option<Decimal>,
+    /// Omit to quote the bid only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask_price: Option<Decimal>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub client_id: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -418,11 +422,13 @@ pub struct Quote {
     /// Custom RFQ quote ID assigned by the maker (optionally)
     pub client_id: Option<u32>,
 
-    /// Quote Bid Price.
-    pub bid_price: Decimal,
+    /// Quote Bid Price. Absent on an ask-only quote.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bid_price: Option<Decimal>,
 
-    /// Quote Ask Price.
-    pub ask_price: Decimal,
+    /// Quote Ask Price. Absent on a bid-only quote.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask_price: Option<Decimal>,
 
     /// Status.
     pub status: OrderStatus,
@@ -462,8 +468,8 @@ impl QuotePayload {
     pub fn new(rfq_id: String, bid_price: Decimal, ask_price: Decimal) -> Self {
         Self {
             rfq_id,
-            bid_price,
-            ask_price,
+            bid_price: Some(bid_price),
+            ask_price: Some(ask_price),
             client_id: None,
             auto_lend: None,
             auto_lend_redeem: None,
@@ -682,5 +688,22 @@ mod tests {
         let open: Vec<RfqWithQuotes> = serde_json::from_str(data).unwrap();
         assert_eq!(open.len(), 1);
         assert_eq!(open[0].quotes[0].quote_id, "456");
+    }
+
+    #[test]
+    fn quote_with_one_price_deserializes() {
+        let data = r#"{"rfqId":"1","quoteId":"2","askPrice":"101","status":"New","createdAt":1}"#;
+        let quote: Quote = serde_json::from_str(data).unwrap();
+        assert_eq!(quote.bid_price, None);
+        assert_eq!(quote.ask_price, Some(Decimal::from(101)));
+    }
+
+    #[test]
+    fn quote_payload_omits_a_missing_price() {
+        let mut payload = QuotePayload::new("1".into(), Decimal::ONE, Decimal::TWO);
+        payload.bid_price = None;
+        let json = serde_json::to_value(&payload).unwrap();
+        assert!(json.get("bidPrice").is_none());
+        assert_eq!(json["askPrice"], "2");
     }
 }
